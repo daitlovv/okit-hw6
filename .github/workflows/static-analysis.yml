@@ -1,0 +1,107 @@
+name: static-analysis
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install black==26.12.0 flake8==7.5.0 flake8-cognitive-complexity==0.1.0 pyrefly==1.5.3 vulture==2.16 bandit==1.9.4
+          mkdir reports
+
+      - name: 1. black
+        id: black
+        run: |
+          echo '$ black --check --diff .' > reports/1_black.txt
+          black --check --diff . 2>&1 | tee -a reports/1_black.txt
+
+      - name: 2. flake8
+        id: flake8
+        run: |
+          echo '$ flake8 src --extend-ignore=CCR001' > reports/2_flake8.txt
+          flake8 src --extend-ignore=CCR001 2>&1 | tee -a reports/2_flake8.txt
+
+      - name: 3. flake8-cognitive-complexity
+        id: ccr
+        run: |
+          echo '$ flake8 src --max-cognitive-complexity=7 --select=CCR001' > reports/3_cognitive_complexity.txt
+          flake8 src --max-cognitive-complexity=7 --select=CCR001 2>&1 | tee -a reports/3_cognitive_complexity.txt
+
+      - name: 4. pyrefly
+        id: pyrefly
+        run: |
+          echo '$ pyrefly check' > reports/4_pyrefly.txt
+          pyrefly check 2>&1 | tee -a reports/4_pyrefly.txt
+
+      - name: 5. vulture
+        id: vulture
+        run: |
+          echo '$ vulture src vulture_whitelist.py' > reports/5_vulture.txt
+          vulture src vulture_whitelist.py 2>&1 | tee -a reports/5_vulture.txt
+
+      - name: 6. bandit
+        id: bandit
+        run: |
+          echo '$ bandit -r src' > reports/6_bandit.txt
+          bandit -r src 2>&1 | tee -a reports/6_bandit.txt
+
+      - name: 7. pytest
+        id: pytest
+        run: |
+          echo '$ python -m pytest -v' > reports/7_pytest.txt
+          python -m pytest -v 2>&1 | tee -a reports/7_pytest.txt
+
+      - name: Build report
+        if: always()
+        run: |
+          {
+            echo "# Отчет о запуске статического анализа"
+            echo
+            echo "Коммит: ${GITHUB_SHA}"
+            echo
+            echo "| № | Проверка | Результат |"
+            echo "|---|---|---|"
+            echo "| 1 | black | ${{ steps.black.outcome }} |"
+            echo "| 2 | flake8 | ${{ steps.flake8.outcome }} |"
+            echo "| 3 | flake8-cognitive-complexity | ${{ steps.ccr.outcome }} |"
+            echo "| 4 | pyrefly | ${{ steps.pyrefly.outcome }} |"
+            echo "| 5 | vulture | ${{ steps.vulture.outcome }} |"
+            echo "| 6 | bandit | ${{ steps.bandit.outcome }} |"
+            echo "| 7 | pytest | ${{ steps.pytest.outcome }} |"
+            for f in reports/*.txt; do
+              echo
+              echo "## $(basename "$f" .txt)"
+              echo
+              echo '```'
+              cat "$f"
+              echo '```'
+            done
+          } > static-analysis-report.md
+          cat static-analysis-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: static-analysis-report
+          path: static-analysis-report.md
