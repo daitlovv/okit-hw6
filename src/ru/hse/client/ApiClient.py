@@ -1,9 +1,13 @@
-import subprocess
+import shutil
+import subprocess  # nosec B404
 import requests
 
 from ru.hse.IAccountDataSource import IAccountDataSource
 from ru.hse.IAuthorizationSource import IAuthorizationSource
 from ru.hse.OperationResponse import OperationResponse
+
+REQUEST_TIMEOUT = 10
+PING_TIMEOUT = 5
 
 
 class ApiClient(IAccountDataSource, IAuthorizationSource):
@@ -19,6 +23,7 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
                 f"{self.connection_uri}/account/withdraw",
                 json=json_body,
                 headers=headers,
+                timeout=REQUEST_TIMEOUT,
             )
             response.raise_for_status()
             return OperationResponse.from_string(response.text)
@@ -35,7 +40,7 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
                 f"{self.connection_uri}/account/deposit",
                 json=json_body,
                 headers=headers,
-                verify=False,
+                timeout=REQUEST_TIMEOUT,
             )
             response.raise_for_status()
             return OperationResponse.from_string(response.text)
@@ -52,6 +57,7 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
                 f"{self.connection_uri}/account/balance",
                 json=json_body,
                 headers=headers,
+                timeout=REQUEST_TIMEOUT,
             )
             response.raise_for_status()
             return OperationResponse.from_string(response.text)
@@ -65,7 +71,10 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
         headers = {"Content-Type": "application/json"}
         try:
             response = requests.post(
-                f"{self.connection_uri}/register", json=data, headers=headers
+                f"{self.connection_uri}/register",
+                json=data,
+                headers=headers,
+                timeout=REQUEST_TIMEOUT,
             )
             response.raise_for_status()
             return OperationResponse.from_string(response.text)
@@ -75,9 +84,17 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
             return OperationResponse(OperationResponse.UNDEFINED_ERROR, str(e))
 
     def ping(self, host: str, retry_count: int) -> bool:
+        ping_path = shutil.which("ping")
+        if ping_path is None:
+            return False
         for _ in range(retry_count + 1):
-            proc = subprocess.Popen(f"ping -c 1 {host}", shell=True)
-            if proc.wait() == 0:
+            result = subprocess.run(  # nosec B603
+                [ping_path, "-c", "1", host],
+                capture_output=True,
+                timeout=PING_TIMEOUT,
+                check=False,
+            )
+            if result.returncode == 0:
                 return True
         return False
 
@@ -87,7 +104,10 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
 
         try:
             response = requests.post(
-                f"{self.connection_uri}/login", json=data, headers=headers
+                f"{self.connection_uri}/login",
+                json=data,
+                headers=headers,
+                timeout=REQUEST_TIMEOUT,
             )
 
             response.raise_for_status()
@@ -102,7 +122,10 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
         headers = {"Content-Type": "application/json"}
         try:
             response = requests.post(
-                f"{self.connection_uri}/account/logout", json=json_body, headers=headers
+                f"{self.connection_uri}/account/logout",
+                json=json_body,
+                headers=headers,
+                timeout=REQUEST_TIMEOUT,
             )
 
             response.raise_for_status()
