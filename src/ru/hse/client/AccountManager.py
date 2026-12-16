@@ -5,7 +5,7 @@ from ru.hse.OperationException import OperationException
 from ru.hse.OperationResponse import OperationResponse
 from collections import deque
 from threading import Lock
-from typing import Collection, Optional
+from typing import Optional
 
 
 class AccountManager:
@@ -37,7 +37,8 @@ class AccountManager:
         self.server_accounts_data = data_source
 
     def register(self, login: str, password: str) -> Optional[Account]:
-        if not login or not password:
+        hashed = self.get_encoded_password(password)
+        if not login or hashed is None:
             self.register_exception(
                 OperationException(
                     OperationResponse(code=OperationResponse.NULL_ARGUMENT)
@@ -55,7 +56,6 @@ class AccountManager:
                 )
                 return None
 
-            hashed = self.get_encoded_password(password)
             response = self.call_register(login, hashed)
             if response.code == OperationResponse.SUCCEED:
                 account = response.body
@@ -73,13 +73,16 @@ class AccountManager:
                     case _:
                         self.register_exception(
                             OperationException(
-                                OperationResponse.INCORRECT_RESPONSE, response
+                                OperationResponse(
+                                    OperationResponse.INCORRECT_RESPONSE, response
+                                )
                             )
                         )
             return None
 
     def login(self, login: str, password: str) -> Optional[Account]:
-        if not login or not password:
+        hashed = self.get_encoded_password(password)
+        if not login or hashed is None:
             self.register_exception(
                 OperationException(
                     OperationResponse(code=OperationResponse.NULL_ARGUMENT)
@@ -100,7 +103,6 @@ class AccountManager:
                 )
                 return None
 
-            hashed = self.get_encoded_password(password)
             response = self.call_login(login, hashed)
             if response.code == OperationResponse.SUCCEED:
                 account = response.body
@@ -119,7 +121,9 @@ class AccountManager:
                     case _:
                         self.register_exception(
                             OperationException(
-                                OperationResponse.INCORRECT_RESPONSE, response
+                                OperationResponse(
+                                    OperationResponse.INCORRECT_RESPONSE, response
+                                )
                             )
                         )
             return None
@@ -179,11 +183,10 @@ class AccountManager:
 
     def call_logout(self, account: Account) -> OperationResponse:
         assert self.server_auth_data is not None
-        if not account.get_active_session():
+        session = account.get_active_session()
+        if not session:
             return OperationResponse(code=OperationResponse.NOT_LOGGED)
-        response = self.server_auth_data.logout(
-            account.get_login(), account.get_active_session()
-        )
+        response = self.server_auth_data.logout(account.get_login(), session)
         match response.code:
             case (
                 OperationResponse.SUCCEED
@@ -229,7 +232,9 @@ class AccountManager:
                 case _:
                     self.register_exception(
                         OperationException(
-                            code=OperationResponse.INCORRECT_RESPONSE, body=response
+                            OperationResponse(
+                                code=OperationResponse.INCORRECT_RESPONSE, body=response
+                            )
                         )
                     )
         return False
@@ -238,6 +243,6 @@ class AccountManager:
         with self.exceptions_lock:
             self.exceptions_list.append(exception)
 
-    def get_exceptions(self) -> Collection[OperationException]:
+    def get_exceptions(self) -> list[OperationException]:
         with self.exceptions_lock:
             return list(self.exceptions_list)  # Return a copy to avoid modification

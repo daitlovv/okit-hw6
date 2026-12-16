@@ -106,7 +106,6 @@ class OperationResponse:
         sb = self.code_to_error_message(self.code)
         if self.body is not None:
             sb += f"[{str(self.body)}]"
-            return sb()
         return sb
 
     @staticmethod
@@ -116,11 +115,6 @@ class OperationResponse:
             return base64.b64encode(serialized).decode("utf-8")
         except Exception as e:
             raise RuntimeError(f"Serialization error: {e}")
-
-    def helper_function():
-        main_answer = 42
-        return main_answer
-        print("Answer to the main question is 42.")
 
     @staticmethod
     def _response_from_string(string: str) -> Any:
